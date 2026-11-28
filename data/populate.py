@@ -9,7 +9,7 @@ from connect import (
     get_mongo_db,
     setup_mongo_indexes,
     get_cassandra_session,
-    # get_dgraph_client,
+    get_dgraph_client,
 )
 from Cassandra.client import populate_apuestas_usuario
 
@@ -465,11 +465,18 @@ def populate_dgraph(client, df):
     client.alter(pydgraph.Operation(drop_all=True))
 
     schema = """
-    nombre: string @index(hash) .
+    user_nombre: string @index(hash) .
+    jugador_nombre: string @index(hash) .
+    equipo_nombre: string @index(hash) .
+    torneo_nombre: string @index(hash) .
+    dt_nombre: string .
     pais: string @index(hash) .
     continente: string @index(hash) .
     region: string @index(hash) .
-    email: string .
+    capital: string .
+    dirige_a: uid .
+    dt_genera: uid .
+    email: string @index(hash) .
     fecha_registro: datetime .
     saldo: float .
     porcentaje_victorias: float @index(float) .
@@ -488,7 +495,8 @@ def populate_dgraph(client, df):
     monto: float .
     ganancia: float .
     porcentaje_ganancia: float @index(float) .
-    fecha: datetime .
+    apuesta_fecha: datetime .
+    partido_fecha: datetime .
     semana: int @index(int) .
     estado: string @index(hash) .
     utiliza_una: uid .
@@ -513,9 +521,9 @@ def populate_dgraph(client, df):
     derrotas: int @index(int) .
     goles_anotados: int .
     goles_recibidos: int .
-    porcentaje_racha_positiva: float @index(float) .
+    partidos_racha_positiva: int @index(int) .
     type User {
-        nombre
+        user_nombre
         email
         fecha_registro
         saldo
@@ -544,14 +552,14 @@ def populate_dgraph(client, df):
         monto
         ganancia
         porcentaje_ganancia
-        fecha
+        apuesta_fecha
         semana
         estado
         utiliza_una
     }
 
     type Jugador {
-        nombre
+        jugador_nombre
         posicion
         edad
         pertenece_a
@@ -560,27 +568,27 @@ def populate_dgraph(client, df):
     }
 
     type Equipo {
-        nombre
+        equipo_nombre
         proviene_de
         juega_en_un
         equipo_genera
     }
 
     type Torneo {
-        nombre
+        torneo_nombre
         proviene_de
         torneo_genera
     }
 
     type Partido {
         id_partido
-        fecha
+        partido_fecha
         se_disputa_en_un
         partido_genera
     }
 
     type DT {
-        nombre
+        dt_nombre
         proviene_de
         dirige_a
         dt_genera
@@ -594,7 +602,7 @@ def populate_dgraph(client, df):
         derrotas
         goles_anotados
         goles_recibidos
-        porcentaje_racha_positiva
+        partidos_racha_positiva
     }
     """
     client.alter(pydgraph.Operation(schema=schema))
@@ -603,6 +611,9 @@ def populate_dgraph(client, df):
     lugares_creados = set()
     stats_df = df[df["tipo_entidad"] == "Estadistica_Jugador_Partido"]
     tabla_df = df[df["tipo_entidad"] == "Tabla_Posiciones"].set_index("equipo_id")
+    partidos_df = df[df["tipo_entidad"] == "Partido"].copy()
+    partidos_df["_fecha_orden"] = pd.to_datetime(partidos_df["fecha"], errors="coerce")
+    partidos_df = partidos_df.sort_values("_fecha_orden", ascending=False)
 
     def get_lugar_uid(pais, cont, reg):
         key = f"{pais}_{reg}".replace(" ", "_").replace(".", "")
@@ -612,13 +623,41 @@ def populate_dgraph(client, df):
             nquads.append({"uid": uid, "dgraph.type": "Lugar", "pais": pais, "continente": cont, "region": reg})
         return uid
 
+    def contar_racha_positiva(equipo_id):
+        racha = 0
+        partidos_revisados = 0
+        for _, partido in partidos_df.iterrows():
+            if (clean_str(partido["estado_partido"]) or "").casefold() != "finalizado":
+                continue
+
+            equipo_local_id = clean_str(partido["equipo_local_id"])
+            equipo_visitante_id = clean_str(partido["equipo_visitante_id"])
+            if equipo_id == equipo_local_id:
+                goles_favor = clean_int(partido["goles_local"])
+                goles_contra = clean_int(partido["goles_visitante"])
+            elif equipo_id == equipo_visitante_id:
+                goles_favor = clean_int(partido["goles_visitante"])
+                goles_contra = clean_int(partido["goles_local"])
+            else:
+                continue
+
+            partidos_revisados += 1
+            if goles_favor <= goles_contra:
+                break
+
+            racha += 1
+            if partidos_revisados == 10:
+                break
+
+        return racha
+
     for _, r in df[df["tipo_entidad"] == "Torneo"].iterrows():
         t_id = clean_str(r["torneo_id"])
         l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]))
         nquads.append({
             "uid": f"_:{t_id}",
             "dgraph.type": "Torneo",
-            "nombre": clean_str(r["nombre_torneo"]),
+            "torneo_nombre": clean_str(r["nombre_torneo"]),
             "proviene_de": {"uid": l_uid}
         })
 
@@ -630,15 +669,12 @@ def populate_dgraph(client, df):
 
         if e_id in tabla_df.index:
             tr = tabla_df.loc[e_id]
-            pj = clean_int(tr["partidos_jugados"])
             vic = clean_int(tr["victorias"])
             der = clean_int(tr["derrotas"])
             ga = clean_int(tr["goles_anotados"])
             gr = clean_int(tr["goles_recibidos"])
-            racha = round((vic / pj) * 100, 2) if pj > 0 else 0.0
         else:
             vic = der = ga = gr = 0
-            racha = 0.0
 
         nquads.append({
             "uid": st_uid,
@@ -647,12 +683,12 @@ def populate_dgraph(client, df):
             "derrotas": der,
             "goles_anotados": ga,
             "goles_recibidos": gr,
-            "porcentaje_racha_positiva": float(racha)
+            "partidos_racha_positiva": contar_racha_positiva(e_id)
         })
         nquads.append({
             "uid": f"_:{e_id}",
             "dgraph.type": "Equipo",
-            "nombre": clean_str(r["nombre_equipo"]),
+            "equipo_nombre": clean_str(r["nombre_equipo"]),
             "proviene_de": {"uid": l_uid},
             "juega_en_un": [{"uid": f"_:{t_id}"}],
             "equipo_genera": {"uid": st_uid}
@@ -679,7 +715,7 @@ def populate_dgraph(client, df):
         nquads.append({
             "uid": f"_:{j_id}",
             "dgraph.type": "Jugador",
-            "nombre": clean_str(r["nombre_jugador"]),
+            "jugador_nombre": clean_str(r["nombre_jugador"]),
             "posicion": clean_str(r["posicion"]),
             "edad": clean_int(r["edad"]),
             "pertenece_a": {"uid": f"_:{e_id}"},
@@ -694,7 +730,7 @@ def populate_dgraph(client, df):
             "uid": f"_:{p_id}",
             "dgraph.type": "Partido",
             "id_partido": p_id,
-            "fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
+            "partido_fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
             "se_disputa_en_un": {"uid": f"_:{t_id}"}
         })
 
@@ -709,7 +745,7 @@ def populate_dgraph(client, df):
         usr_node = {
             "uid": f"_:{u_id}",
             "dgraph.type": "User",
-            "nombre": clean_str(r["nombre_usuario"]),
+            "user_nombre": clean_str(r["nombre_usuario"]),
             "email": clean_str(r["email"]),
             "fecha_registro": f"{clean_str(r['fecha_registro'])}T00:00:00Z",
             "saldo": clean_float(r["saldo"]),
@@ -741,7 +777,7 @@ def populate_dgraph(client, df):
             "monto": clean_float(r["monto_apostado"]),
             "ganancia": clean_float(r["ganancia_neta"]),
             "porcentaje_ganancia": clean_float(r["porcentaje_ganancia"]),
-            "fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
+            "apuesta_fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
             "semana": clean_int(r["semana"]),
             "estado": clean_str(r["estado_apuesta"])
         })
@@ -762,21 +798,24 @@ def run_populate(csv_path="data/instancias_esquema_unificado.csv"):
 
     mongo_client = None
     cassandra_cluster = None
+    dgraph_stub = None
 
     try:
         cassandra_cluster, cassandra_session = get_cassandra_session()
         mongo_client, mongo_db = get_mongo_db()
+        dgraph_stub, dgraph_client = get_dgraph_client(host="localhost:9080")
         populate_cassandra(cassandra_session, df)
         populate_mongodb(mongo_db, df)
         setup_mongo_indexes(mongo_db)
-        # populate_dgraph(dgraph_client, df)
-        print("\n=== CARGA DE CASSANDRA (7 TABLAS) Y MONGODB COMPLETADA ===")
+        populate_dgraph(dgraph_client, df)
+        print("\n=== CARGA DE CASSANDRA, MONGODB Y DGRAPH COMPLETADA ===")
     finally:
         if mongo_client is not None:
             mongo_client.close()
         if cassandra_cluster is not None:
             cassandra_cluster.shutdown()
-        # dgraph_stub.close()
+        if dgraph_stub is not None:
+            dgraph_stub.close()
 
 
 if __name__ == "__main__":

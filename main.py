@@ -4,12 +4,12 @@ from connect import (
     get_mongo_db,
     setup_mongo_indexes,
     get_cassandra_session,
-    # get_dgraph_client,
+    get_dgraph_client,
 )
 from Mongo.client import consultar_requerimiento
 from Mongo.resource import MongoApuestasResource
 from Cassandra.resource import CassandraApuestasResource
-# from DGraph.resource import DgraphApuestasResource
+from DGraph.resource import DgraphApuestasResource
 from data.populate import run_populate
 
 logging.basicConfig(level=logging.INFO)
@@ -27,7 +27,7 @@ class LoggingMiddleware:
 # 1. Conexión a bases de datos
 mongo_client, mongo_db = get_mongo_db(uri="mongodb://localhost:27017/", db_name="apuestas_db")
 cassandra_cluster, cassandra_session = get_cassandra_session(hosts=['127.0.0.1'], port=9042)
-# dgraph_stub, dgraph_client = get_dgraph_client(host='localhost:9080')
+dgraph_stub, dgraph_client = get_dgraph_client(host='localhost:9080')
 
 # 2. Creación/Verificación de índices en MongoDB
 setup_mongo_indexes(mongo_db)
@@ -43,8 +43,8 @@ app.add_route('/mongo/req/{req_num}', mongo_resource)
 # Cassandra
 Cassandra_resource = CassandraApuestasResource(cassandra_session)
 app.add_route('/cassandra/req/{req_num}', Cassandra_resource)
-# dgraph_resource = DgraphApuestasResource(dgraph_client)
-# app.add_route('/dgraph/req/{req_num}', dgraph_resource)
+dgraph_resource = DgraphApuestasResource(dgraph_client)
+app.add_route('/dgraph/req/{req_num}', dgraph_resource)
 
 
 def menu():
@@ -61,7 +61,7 @@ def menu():
             try:
                 mongo_client.close()
                 cassandra_cluster.shutdown()
-                # dgraph_stub.close()
+                dgraph_stub.close()
             except Exception as e:
                 print(f"Aviso al cerrar conexiones: {e}")
             break
@@ -157,9 +157,15 @@ def menu():
                         semana = input("Ingrese la semana (1-52): ")
                         consultar_requerimiento("dgraph", "6", usuario=usuario, amigo=amigo, semana=semana)
                     elif opt == "2":
+                        usuario = input("Ingrese tu nombre de usuario: ")
                         amigo = input("Ingrese el username del amigo: ")
                         categoria = input("Ingrese la categoría (Jugador, Equipo o Torneo): ")
-                        consultar_requerimiento("dgraph", "8", amigo=amigo, categoria=categoria)
+                        consultar_requerimiento(
+                            "dgraph", "8",
+                            usuario=usuario,
+                            amigo=amigo,
+                            categoria=categoria,
+                        )
 
             # 2. TORNEOS
             elif user_option == "2":
@@ -230,8 +236,7 @@ def menu():
                     consultar_requerimiento("cassandra", "7", equipo=equipo, torneo=torneo, temporada=temporada)
                 elif team_option == "4":
                     equipo = input("Ingrese el nombre del equipo: ")
-                    region = input("Ingrese la región del equipo: ")
-                    consultar_requerimiento("dgraph", "3", equipo=equipo, region=region)
+                    consultar_requerimiento("dgraph", "3", equipo=equipo)
 
             # 4. JUGADORES
             elif user_option == "4":
@@ -257,7 +262,10 @@ def menu():
                     consultar_requerimiento("mongo", "6", jugador=jugador)
                 elif player_option == "4":
                     jugador = input("Ingrese el nombre del jugador: ")
-                    consultar_requerimiento("dgraph", "1", jugador=jugador)
+                    posicion = input("Ingrese la posición del jugador: ")
+                    consultar_requerimiento(
+                        "dgraph", "1", jugador=jugador, posicion=posicion
+                    )
 
             # 5. APUESTAS Y RECOMENDACIONES
             elif user_option == "5":
@@ -284,7 +292,12 @@ def menu():
                         equipo=equipo or None
                     )
                 elif bet_option == "3":
-                    consultar_requerimiento("dgraph", "5")
+                    min_racha = input(
+                        "Ingrese el mínimo de partidos consecutivos ganados (predeterminado 1): "
+                    )
+                    consultar_requerimiento(
+                        "dgraph", "5", min_partidos_racha=min_racha or 1
+                    )
 
         else:
             print("Opción inválida")

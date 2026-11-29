@@ -7,7 +7,6 @@ import pydgraph
 # ------------------------
 def create_schema(client):
     schema = """
-
     user_nombre: string @index(hash) .
     email: string @index(hash) .
     fecha_registro: datetime .
@@ -26,7 +25,7 @@ def create_schema(client):
     partido: uid @reverse .
     torneo: uid @reverse .
     tipo_apuesta: string .
-    categoria: string @index(term) .
+    entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
     cuota: float .
     monto: float .
@@ -94,7 +93,7 @@ def create_schema(client):
         partido
         torneo
         tipo_apuesta
-        categoria
+        entidad_apuesta
         seleccion
         cuota
         monto
@@ -152,8 +151,8 @@ def create_schema(client):
         goles_recibidos
         partidos_racha_positiva
     }
-
     """
+
     client.alter(pydgraph.Operation(schema=schema))
     print("Schema creado exitosamente.")
 
@@ -197,7 +196,7 @@ def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
         apuestas_disponibles(func: eq(seleccion, $nombre_jugador)) {
             id_apuesta
             tipo_apuesta
-            categoria
+            entidad_apuesta
             seleccion
             cuota
             estado
@@ -247,7 +246,7 @@ def query_apuestas_por_ganancia(client, min_porcentaje_ganancia: float):
         ) {
             id_apuesta
             tipo_apuesta
-            categoria
+            entidad_apuesta
             seleccion
             cuota
             porcentaje_ganancia
@@ -313,7 +312,7 @@ def query_equipos_victorias_similares_region(client, nombre_equipo: str):
         apuestas_disponibles(func: eq(seleccion, $nombre_equipo)) {
             id_apuesta
             tipo_apuesta
-            categoria
+            entidad_apuesta
             seleccion
             cuota
             porcentaje_ganancia
@@ -436,7 +435,7 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
             apuestas_semana: registra_una @filter(eq(semana, $semana)) {
                 id_apuesta
                 tipo_apuesta
-                categoria
+                entidad_apuesta
                 seleccion
                 cuota
                 monto
@@ -460,7 +459,7 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
             apuestas_semana: registra_una @filter(eq(semana, $semana)) {
                 id_apuesta
                 tipo_apuesta
-                categoria
+                entidad_apuesta
                 seleccion
                 cuota
                 monto
@@ -495,7 +494,7 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
 def query_mejores_jugadores_liga(client, nombre_liga: str):
     query = """
     query q($liga: string) {
-        var(func: eq(torneo_nombre, $liga)) @filter(has(torneo_genera)) {
+        var(func: eq(torneo_nombre, $liga)) {
             ~juega_en_un {
                 ~pertenece_a {
                     JUGADORES_LIGA as uid
@@ -557,15 +556,15 @@ def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: st
             }
         }
 
-        categoria_jugador(func: uid(APUESTAS_AMIGO)) @filter(allofterms(categoria, "Jugador")) @groupby(seleccion) {
+        entidad_jugador(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "jugador")) @groupby(seleccion) {
             total_apuestas: count(uid)
         }
 
-        categoria_equipo(func: uid(APUESTAS_AMIGO)) @filter(allofterms(categoria, "Equipo")) @groupby(seleccion) {
+        entidad_equipo(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "equipo")) @groupby(seleccion) {
             total_apuestas: count(uid)
         }
 
-        categoria_torneo(func: uid(APUESTAS_AMIGO)) @filter(allofterms(categoria, "Torneo")) @groupby(seleccion) {
+        entidad_torneo(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "torneo")) @groupby(seleccion) {
             total_apuestas: count(uid)
         }
     }
@@ -580,7 +579,7 @@ def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: st
     data = json.loads(res.json)
 
     # Extraer la opción más votada (top 1) de cada grupo devuelto por @groupby
-    for cat in ["categoria_jugador", "categoria_equipo", "categoria_torneo"]:
+    for cat in ["entidad_jugador", "entidad_equipo", "entidad_torneo"]:
         grupos = data.get("data", {}).get(cat, [])
         if grupos and "@groupby" in grupos[0]:
             items = grupos[0]["@groupby"]

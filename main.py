@@ -159,12 +159,12 @@ def menu():
                     elif opt == "2":
                         usuario = input("Ingrese tu nombre de usuario: ")
                         amigo = input("Ingrese el username del amigo: ")
-                        categoria = input("Ingrese la categoría (Jugador, Equipo o Torneo): ")
+                        entidad = input("Ingrese la entidad (Jugador, Equipo o Torneo): ")
                         consultar_requerimiento(
                             "dgraph", "8",
                             usuario=usuario,
                             amigo=amigo,
-                            categoria=categoria,
+                            entidad=entidad,
                         )
 
             # 2. TORNEOS

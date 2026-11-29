@@ -59,7 +59,7 @@ def setup_mongo_indexes(db):
 
 
 ## CONEXIÓN A DGRAPH
-def get_dgraph_client(host):
+def get_dgraph_client(host='localhost:9080'):
     try:
         stub = pydgraph.DgraphClientStub(host)
         client = pydgraph.DgraphClient(stub)

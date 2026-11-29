@@ -489,7 +489,7 @@ def populate_dgraph(client, df):
     partido: uid @reverse .
     torneo: uid @reverse .
     tipo_apuesta: string .
-    categoria: string @index(term) .
+    entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
     cuota: float .
     monto: float .
@@ -546,7 +546,7 @@ def populate_dgraph(client, df):
         partido
         torneo
         tipo_apuesta
-        categoria
+        entidad_apuesta
         seleccion
         cuota
         monto
@@ -611,49 +611,24 @@ def populate_dgraph(client, df):
     lugares_creados = set()
     stats_df = df[df["tipo_entidad"] == "Estadistica_Jugador_Partido"]
     tabla_df = df[df["tipo_entidad"] == "Tabla_Posiciones"].set_index("equipo_id")
-    partidos_df = df[df["tipo_entidad"] == "Partido"].copy()
-    partidos_df["_fecha_orden"] = pd.to_datetime(partidos_df["fecha"], errors="coerce")
-    partidos_df = partidos_df.sort_values("_fecha_orden", ascending=False)
-
-    def get_lugar_uid(pais, cont, reg):
+    def get_lugar_uid(pais, cont, reg, capital=""):
         key = f"{pais}_{reg}".replace(" ", "_").replace(".", "")
         uid = f"_:lugar_{key}"
         if uid not in lugares_creados:
             lugares_creados.add(uid)
-            nquads.append({"uid": uid, "dgraph.type": "Lugar", "pais": pais, "continente": cont, "region": reg})
+            nquads.append({
+                "uid": uid,
+                "dgraph.type": "Lugar",
+                "pais": pais,
+                "continente": cont,
+                "region": reg,
+                "capital": capital
+            })
         return uid
-
-    def contar_racha_positiva(equipo_id):
-        racha = 0
-        partidos_revisados = 0
-        for _, partido in partidos_df.iterrows():
-            if (clean_str(partido["estado_partido"]) or "").casefold() != "finalizado":
-                continue
-
-            equipo_local_id = clean_str(partido["equipo_local_id"])
-            equipo_visitante_id = clean_str(partido["equipo_visitante_id"])
-            if equipo_id == equipo_local_id:
-                goles_favor = clean_int(partido["goles_local"])
-                goles_contra = clean_int(partido["goles_visitante"])
-            elif equipo_id == equipo_visitante_id:
-                goles_favor = clean_int(partido["goles_visitante"])
-                goles_contra = clean_int(partido["goles_local"])
-            else:
-                continue
-
-            partidos_revisados += 1
-            if goles_favor <= goles_contra:
-                break
-
-            racha += 1
-            if partidos_revisados == 10:
-                break
-
-        return racha
 
     for _, r in df[df["tipo_entidad"] == "Torneo"].iterrows():
         t_id = clean_str(r["torneo_id"])
-        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]))
+        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]), "")
         nquads.append({
             "uid": f"_:{t_id}",
             "dgraph.type": "Torneo",
@@ -664,7 +639,7 @@ def populate_dgraph(client, df):
     for _, r in df[df["tipo_entidad"] == "Equipo"].iterrows():
         e_id = clean_str(r["equipo_id"])
         t_id = clean_str(r["torneo_id"])
-        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]))
+        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]), "")
         st_uid = f"_:stats_{e_id}"
 
         if e_id in tabla_df.index:
@@ -683,7 +658,7 @@ def populate_dgraph(client, df):
             "derrotas": der,
             "goles_anotados": ga,
             "goles_recibidos": gr,
-            "partidos_racha_positiva": contar_racha_positiva(e_id)
+            "partidos_racha_positiva": clean_int(tr["partidos_racha_positiva"]) if e_id in tabla_df.index else 0
         })
         nquads.append({
             "uid": f"_:{e_id}",
@@ -697,13 +672,18 @@ def populate_dgraph(client, df):
     for _, r in df[df["tipo_entidad"] == "Jugador"].iterrows():
         j_id = clean_str(r["jugador_id"])
         e_id = clean_str(r["equipo_id"])
-        l_uid = get_lugar_uid(clean_str(r["nacionalidad"]), "N/A", clean_str(r["nacionalidad"]))
+        l_uid = get_lugar_uid(
+            clean_str(r["nacionalidad"]),
+            "N/A",
+            clean_str(r["nacionalidad"]),
+            clean_str(r["capital"]) if clean_str(r["capital"]) else ""
+        )
         st_uid = f"_:stats_{j_id}"
 
         j_st = stats_df[stats_df["jugador_id"] == j_id]
         goles = int(j_st["goles_anotados"].sum())
         asist = int(j_st["asistencias"].sum())
-        ataj = int(j_st["porterias_a_cero"].sum())
+        ataj = int(j_st["atajadas"].sum())
 
         nquads.append({
             "uid": st_uid,
@@ -737,7 +717,7 @@ def populate_dgraph(client, df):
     apuestas_df = df[df["tipo_entidad"] == "Apuesta"]
     for _, r in df[df["tipo_entidad"] == "Usuario"].iterrows():
         u_id = clean_str(r["usuario_id"])
-        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]))
+        l_uid = get_lugar_uid(clean_str(r["pais"]), clean_str(r["continente"]), clean_str(r["region"]), "")
         amigos_raw = clean_str(r["amigos_ids"])
         amigos_uids = [{"uid": f"_:{a.strip()}"} for a in amigos_raw.split(";")] if amigos_raw else []
         user_aps = [{"uid": f"_:{a}"} for a in apuestas_df[apuestas_df["usuario_id"] == u_id]["apuesta_id"]]
@@ -771,7 +751,7 @@ def populate_dgraph(client, df):
             "partido": {"uid": f"_:{p_id}"},
             "torneo": {"uid": f"_:{t_id}"},
             "tipo_apuesta": clean_str(r["tipo_apuesta"]),
-            "categoria": clean_str(r["categoria"]),
+            "entidad_apuesta": (clean_str(r["entidad_apuesta"]) or "").lower(),
             "seleccion": clean_str(r["pronostico"]),
             "cuota": clean_float(r["cuota"]),
             "monto": clean_float(r["monto_apostado"]),
@@ -779,7 +759,7 @@ def populate_dgraph(client, df):
             "porcentaje_ganancia": clean_float(r["porcentaje_ganancia"]),
             "apuesta_fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
             "semana": clean_int(r["semana"]),
-            "estado": clean_str(r["estado_apuesta"])
+            "estado": (clean_str(r["estado_apuesta"]) or "").lower()
         })
 
     txn = client.txn()

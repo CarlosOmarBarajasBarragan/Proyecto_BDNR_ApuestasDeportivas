@@ -13,10 +13,10 @@ from DGraph.model import (
 
 
 class DgraphApuestasResource:
-    CATEGORIAS_APUESTAS_POPULARES = {
-        "Jugador": "categoria_jugador",
-        "Equipo": "categoria_equipo",
-        "Torneo": "categoria_torneo",
+    ENTIDADES_APUESTAS_POPULARES = {
+        "Jugador": "entidad_jugador",
+        "Equipo": "entidad_equipo",
+        "Torneo": "entidad_torneo",
     }
 
     def __init__(self, client):
@@ -126,17 +126,17 @@ class DgraphApuestasResource:
         elif req_num == "8":
             usuario = self._required(req, "usuario")
             amigo = self._required(req, "amigo")
-            categoria = self._required(req, "categoria")
-            categoria_key = self.CATEGORIAS_APUESTAS_POPULARES.get(categoria)
-            if categoria_key is None:
+            entidad = self._required(req, "entidad").strip().lower()
+            entidad_key = self.ENTIDADES_APUESTAS_POPULARES.get(entidad.title())
+            if entidad_key is None:
                 raise falcon.HTTPBadRequest(
-                    description="categoria debe ser Jugador, Equipo o Torneo."
+                    description="entidad debe ser Jugador, Equipo o Torneo."
                 )
 
             result = query_apuestas_populares_amigo(self.client, usuario, amigo)
             data = result.get("data", {})
-            for key in self.CATEGORIAS_APUESTAS_POPULARES.values():
-                if key != categoria_key:
+            for key in self.ENTIDADES_APUESTAS_POPULARES.values():
+                if key != entidad_key:
                     data.pop(key, None)
 
         else:

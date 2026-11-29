@@ -1,6 +1,7 @@
 import csv
 import json
 import pydgraph
+from collections import Counter
 
 # ------------------------
 # SCHEMA
@@ -25,6 +26,7 @@ def create_schema(client):
     partido: uid @reverse .
     torneo: uid @reverse .
     tipo_apuesta: string .
+    categoria: string .
     entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
     cuota: float .
@@ -93,6 +95,7 @@ def create_schema(client):
         partido
         torneo
         tipo_apuesta
+        categoria
         entidad_apuesta
         seleccion
         cuota
@@ -275,69 +278,34 @@ def query_apuestas_por_ganancia(client, min_porcentaje_ganancia: float):
     return json.loads(res.json)
 
 
-def query_equipos_victorias_similares_region(client, nombre_equipo: str):
+def query_amigos_usuario(client, nombre_usuario: str):
     query = """
-    query q($nombre_equipo: string) {
-        var(func: eq(equipo_nombre, $nombre_equipo)) @filter(has(equipo_genera)) {
-            EQUIPO_BASE as uid
-            LUGAR_BASE as proviene_de
-            equipo_genera {
-                V_BASE as victorias
-            }
-        }
-
-        var(func: uid(LUGAR_BASE)) {
-            ~proviene_de @filter(has(equipo_genera) AND NOT uid(EQUIPO_BASE)) {
-                equipo_genera {
-                    V_CAND_RAW as victorias
-                }
-                V_CAND as max(val(V_CAND_RAW))
-            }
-        }
-
-        equipo_seleccionado(func: uid(EQUIPO_BASE)) {
-            nombre: equipo_nombre
+    query q($nombre_usuario: string) {
+        usuario_y_amigos(func: eq(user_nombre, $nombre_usuario)) {
+            uid
+            user_nombre
+            email
+            fecha_registro
+            saldo
+            porcentaje_victorias
             proviene_de {
                 pais
                 continente
+                capital
+                region
             }
-            equipo_genera {
-                victorias
-                derrotas
-                goles_anotados
-                goles_recibidos
-            }
-        }
-
-        apuestas_disponibles(func: eq(seleccion, $nombre_equipo)) {
-            id_apuesta
-            tipo_apuesta
-            entidad_apuesta
-            seleccion
-            cuota
-            porcentaje_ganancia
-            estado
-            partido {
-                id_partido
-                fecha: partido_fecha
-            }
-            torneo {
-                liga: torneo_nombre
-            }
-        }
-
-        equipos_similares(func: uid(LUGAR_BASE)) {
-            pais
-            continente
-            equipos: ~proviene_de (first: 5, orderdesc: val(V_CAND))
-                @filter(has(equipo_genera) AND NOT uid(EQUIPO_BASE) AND ge(val(V_CAND), val(V_BASE))) {
-                
-                nombre: equipo_nombre
-                equipo_genera {
-                    victorias
-                    derrotas
-                    goles_anotados
-                    goles_recibidos
+            es_amigo_de {
+                uid
+                user_nombre
+                email
+                fecha_registro
+                saldo
+                porcentaje_victorias
+                proviene_de {
+                    pais
+                    continente
+                    capital
+                    region
                 }
             }
         }
@@ -345,7 +313,7 @@ def query_equipos_victorias_similares_region(client, nombre_equipo: str):
     """
 
     variables = {
-        '$nombre_equipo': nombre_equipo
+        '$nombre_usuario': nombre_usuario
     }
 
     res = client.txn(read_only=True).query(query, variables=variables)
@@ -423,7 +391,7 @@ def query_equipos_en_racha(client, min_partidos_racha: int):
 def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: str, semana: int):
     query = """
     query q($usuario: string, $amigo: string, $semana: int) {
-        var(func: eq(user_nombre, $usuario)) @filter(has(registra_una)) {
+        var(func: eq(user_nombre, $usuario)) {
             USER_UID as uid
             es_amigo_de @filter(eq(user_nombre, $amigo)) {
                 AMIGO_UID as uid
@@ -443,15 +411,6 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
                 semana
                 estado
             }
-            TOTAL_U as count(registra_una @filter(eq(semana, $semana)))
-            GANADAS_U as count(registra_una @filter(eq(semana, $semana) AND eq(estado, "ganada")))
-            PERDIDAS_U as count(registra_una @filter(eq(semana, $semana) AND eq(estado, "perdida")))
-            
-            total_apuestas: val(TOTAL_U)
-            apuestas_ganadas: val(GANADAS_U)
-            apuestas_perdidas: val(PERDIDAS_U)
-            porcentaje_ganado: math(cond(TOTAL_U > 0, (GANADAS_U * 100.0) / TOTAL_U, 0.0))
-            porcentaje_perdido: math(cond(TOTAL_U > 0, (PERDIDAS_U * 100.0) / TOTAL_U, 0.0))
         }
 
         amigo(func: uid(AMIGO_UID)) {
@@ -467,16 +426,6 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
                 semana
                 estado
             }
-            
-            TOTAL_A as count(registra_una @filter(eq(semana, $semana)))
-            GANADAS_A as count(registra_una @filter(eq(semana, $semana) AND eq(estado, "ganada")))
-            PERDIDAS_A as count(registra_una @filter(eq(semana, $semana) AND eq(estado, "perdida")))
-            
-            total_apuestas: val(TOTAL_A)
-            apuestas_ganadas: val(GANADAS_A)
-            apuestas_perdidas: val(PERDIDAS_A)
-            porcentaje_ganado: math(cond(TOTAL_A > 0, (GANADAS_A * 100.0) / TOTAL_A, 0.0))
-            porcentaje_perdido: math(cond(TOTAL_A > 0, (PERDIDAS_A * 100.0) / TOTAL_A, 0.0))
         }
     }
     """
@@ -488,7 +437,23 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
     }
 
     res = client.txn(read_only=True).query(query, variables=variables)
-    return json.loads(res.json)
+    data = json.loads(res.json)
+
+    for rol in ("usuario", "amigo"):
+        if data.get(rol):
+            perfil = data[rol][0]
+            apuestas = perfil.get("apuestas_semana", [])
+            total = len(apuestas)
+            ganadas = sum(1 for a in apuestas if a.get("estado", "").lower() == "ganada")
+            perdidas = sum(1 for a in apuestas if a.get("estado", "").lower() == "perdida")
+
+            perfil["total_apuestas"] = total
+            perfil["apuestas_ganadas"] = ganadas
+            perfil["apuestas_perdidas"] = perdidas
+            perfil["porcentaje_ganado"] = round((ganadas * 100.0) / total, 2) if total > 0 else 0.0
+            perfil["porcentaje_perdido"] = round((perdidas * 100.0) / total, 2) if total > 0 else 0.0
+
+    return data
 
 
 def query_mejores_jugadores_liga(client, nombre_liga: str):
@@ -498,21 +463,11 @@ def query_mejores_jugadores_liga(client, nombre_liga: str):
             ~juega_en_un {
                 ~pertenece_a {
                     JUGADORES_LIGA as uid
-                    jugador_genera {
-                        G as goles
-                        A as asistencias
-                    }
-                    TOTAL_GA as math(G + A)
                 }
             }
         }
 
-        mejores_jugadores(
-            func: uid(JUGADORES_LIGA),
-            orderdesc: val(TOTAL_GA),
-            orderdesc: val(G),
-            first: 10
-        ) {
+        mejores_jugadores(func: uid(JUGADORES_LIGA)) {
             nombre: jugador_nombre
             posicion
             edad
@@ -522,7 +477,6 @@ def query_mejores_jugadores_liga(client, nombre_liga: str):
             estadisticas: jugador_genera {
                 goles
                 asistencias
-                total_contribuciones: val(TOTAL_GA)
             }
         }
     }
@@ -533,39 +487,52 @@ def query_mejores_jugadores_liga(client, nombre_liga: str):
     }
 
     res = client.txn(read_only=True).query(query, variables=variables)
-    return json.loads(res.json)
+    data = json.loads(res.json)
+
+    jugadores = data.get("mejores_jugadores", [])
+    for jugador in jugadores:
+        stats = jugador.get("estadisticas")
+        # Maneja tanto dict único (uid) como lista por compatibilidad
+        if isinstance(stats, list):
+            stats_obj = stats[0] if stats else {}
+        elif isinstance(stats, dict):
+            stats_obj = stats
+        else:
+            stats_obj = {}
+
+        goles = stats_obj.get("goles", 0) or 0
+        asistencias = stats_obj.get("asistencias", 0) or 0
+        stats_obj["total_contribuciones"] = goles + asistencias
+        jugador["estadisticas"] = stats_obj
+
+    jugadores.sort(
+        key=lambda j: (
+            j["estadisticas"].get("total_contribuciones", 0),
+            j["estadisticas"].get("goles", 0)
+        ),
+        reverse=True
+    )
+
+    data["mejores_jugadores"] = jugadores[:10]
+    return data
 
 
 def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: str):
     query = """
     query q($usuario: string, $amigo: string) {
-        usuario(func: eq(user_nombre, $usuario)) @filter(has(registra_una)) {
+        usuario(func: eq(user_nombre, $usuario)) {
             nombre: user_nombre
             amigos: es_amigo_de {
                 nombre: user_nombre
                 porcentaje_victorias
             }
-        }
-
-        var(func: eq(user_nombre, $usuario)) @filter(has(registra_una)) {
-            es_amigo_de @filter(eq(user_nombre, $amigo)) {
-                AMIGO_UID as uid
-                registra_una {
-                    APUESTAS_AMIGO as uid
+            amigo_seleccionado: es_amigo_de @filter(eq(user_nombre, $amigo)) {
+                nombre: user_nombre
+                apuestas: registra_una {
+                    entidad_apuesta
+                    seleccion
                 }
             }
-        }
-
-        entidad_jugador(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "jugador")) @groupby(seleccion) {
-            total_apuestas: count(uid)
-        }
-
-        entidad_equipo(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "equipo")) @groupby(seleccion) {
-            total_apuestas: count(uid)
-        }
-
-        entidad_torneo(func: uid(APUESTAS_AMIGO)) @filter(eq(entidad_apuesta, "torneo")) @groupby(seleccion) {
-            total_apuestas: count(uid)
         }
     }
     """
@@ -578,13 +545,28 @@ def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: st
     res = client.txn(read_only=True).query(query, variables=variables)
     data = json.loads(res.json)
 
-    # Extraer la opción más votada (top 1) de cada grupo devuelto por @groupby
-    for cat in ["entidad_jugador", "entidad_equipo", "entidad_torneo"]:
-        grupos = data.get("data", {}).get(cat, [])
-        if grupos and "@groupby" in grupos[0]:
-            items = grupos[0]["@groupby"]
-            items_ordenados = sorted(items, key=lambda x: x["total_apuestas"], reverse=True)
-            data["data"][cat] = items_ordenados[:1]
+    conteos = {
+        "jugador": Counter(),
+        "equipo": Counter(),
+        "torneo": Counter()
+    }
 
-    return data
+    usuarios = data.get("usuario", [])
+    if usuarios:
+        amigos_sel = usuarios[0].get("amigo_seleccionado", [])
+        if amigos_sel:
+            for apuesta in amigos_sel[0].get("apuestas", []):
+                entidad = (apuesta.get("entidad_apuesta") or "").strip().lower()
+                seleccion = apuesta.get("seleccion")
+                if entidad in conteos and seleccion:
+                    conteos[entidad][seleccion] += 1
 
+    resumen = {}
+    for cat in ("jugador", "equipo", "torneo"):
+        top = conteos[cat].most_common(1)
+        resumen[cat] = {"seleccion": top[0][0], "total_apuestas": top[0][1]} if top else None
+
+    return {
+        "amigo": nombre_amigo,
+        "mas_usadas": resumen
+    }

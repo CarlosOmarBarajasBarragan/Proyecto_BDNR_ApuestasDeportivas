@@ -145,27 +145,25 @@ def menu():
 
                 elif user_opc == "4":
                     print("\n--- MIS AMIGOS ---")
-                    print("1. Competencia semanal VS amigo (Req. 6 - Dgraph)")
-                    print("2. Apuestas más populares del amigo por categoría (Req. 8 - Dgraph)")
-                    print("3. Volver")
+                    print("1. Informacion del usuario y sus amigos (Req. 3 - Dgraph)")
+                    print("2. Competencia semanal VS amigo (Req. 6 - Dgraph)")
+                    print("3. Apuestas más populares del amigo por categoría (Req. 8 - Dgraph)")
+                    print("4. Volver")
 
                     opt = input("Selecciona una opción: ")
 
                     if opt == "1":
                         usuario = input("Ingrese tu nombre de usuario: ")
+                        consultar_requerimiento("dgraph", "3", usuario=usuario)
+                    elif opt == "2":
+                        usuario = input("Ingrese tu nombre de usuario: ")
                         amigo = input("Ingrese el nombre del amigo: ")
                         semana = input("Ingrese la semana (1-52): ")
                         consultar_requerimiento("dgraph", "6", usuario=usuario, amigo=amigo, semana=semana)
-                    elif opt == "2":
+                    elif opt == "3":
                         usuario = input("Ingrese tu nombre de usuario: ")
                         amigo = input("Ingrese el username del amigo: ")
-                        entidad = input("Ingrese la entidad (Jugador, Equipo o Torneo): ")
-                        consultar_requerimiento(
-                            "dgraph", "8",
-                            usuario=usuario,
-                            amigo=amigo,
-                            entidad=entidad,
-                        )
+                        consultar_requerimiento("dgraph", "8",usuario=usuario,amigo=amigo)
 
             # 2. TORNEOS
             elif user_option == "2":
@@ -216,8 +214,7 @@ def menu():
                 print("1. Resultados y goleadores en el Torneo actual (Req. 7 - MongoDB)")
                 print("2. Historial de tarjetas amarillas y rojas (Req. 6 - Cassandra)")
                 print("3. Historial de partidos recientes en torneo (Req. 7 - Cassandra)")
-                print("4. Recomendación de equipos similares por región (Req. 3 - Dgraph)")
-                print("5. Volver")
+                print("4. Volver")
 
                 team_option = input("Selecciona una opción: ")
 
@@ -234,9 +231,6 @@ def menu():
                     torneo = input("Ingrese el nombre del torneo: ")
                     temporada = input("Ingrese la temporada: ")
                     consultar_requerimiento("cassandra", "7", equipo=equipo, torneo=torneo, temporada=temporada)
-                elif team_option == "4":
-                    equipo = input("Ingrese el nombre del equipo: ")
-                    consultar_requerimiento("dgraph", "3", equipo=equipo)
 
             # 4. JUGADORES
             elif user_option == "4":

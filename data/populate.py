@@ -489,6 +489,7 @@ def populate_dgraph(client, df):
     partido: uid @reverse .
     torneo: uid @reverse .
     tipo_apuesta: string .
+    categoria: string .
     entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
     cuota: float .
@@ -751,6 +752,7 @@ def populate_dgraph(client, df):
             "partido": {"uid": f"_:{p_id}"},
             "torneo": {"uid": f"_:{t_id}"},
             "tipo_apuesta": clean_str(r["tipo_apuesta"]),
+            "categoria": clean_str(r["categoria"]),
             "entidad_apuesta": (clean_str(r["entidad_apuesta"]) or "").lower(),
             "seleccion": clean_str(r["pronostico"]),
             "cuota": clean_float(r["cuota"]),

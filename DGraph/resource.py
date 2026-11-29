@@ -4,8 +4,8 @@ from DGraph.model import (
     query_apuestas_populares_amigo,
     query_apuestas_por_ganancia,
     query_competencia_semanal_amigo,
+    query_amigos_usuario,
     query_equipos_en_racha,
-    query_equipos_victorias_similares_region,
     query_jugador_y_similares,
     query_mejores_jugadores_liga,
     query_ranking_usuarios_continente,
@@ -81,8 +81,8 @@ class DgraphApuestasResource:
             result.setdefault("data", {})["apuestas_recomendadas"] = apuestas
 
         elif req_num == "3":
-            result = query_equipos_victorias_similares_region(
-                self.client, self._required(req, "equipo")
+            result = query_amigos_usuario(
+                self.client, self._required(req, "usuario")
             )
 
         elif req_num == "4":

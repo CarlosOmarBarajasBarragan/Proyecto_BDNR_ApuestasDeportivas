@@ -490,9 +490,10 @@ def populate_dgraph(client, df):
     torneo: uid @reverse .
     tipo_apuesta: string .
     categoria: string .
+    informacion_apuesta: string .
     entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
-    cuota: float .
+    cuota: float @index(float) .
     monto: float .
     ganancia: float .
     porcentaje_ganancia: float @index(float) .
@@ -512,6 +513,7 @@ def populate_dgraph(client, df):
     torneo_genera: uid .
 
     id_partido: string @index(hash) .
+    evento: string .
     se_disputa_en_un: uid @reverse .
     partido_genera: uid .
 
@@ -547,6 +549,7 @@ def populate_dgraph(client, df):
         partido
         torneo
         tipo_apuesta
+        informacion_apuesta
         entidad_apuesta
         seleccion
         cuota
@@ -584,6 +587,7 @@ def populate_dgraph(client, df):
     type Partido {
         id_partido
         partido_fecha
+        evento
         se_disputa_en_un
         partido_genera
     }
@@ -712,6 +716,7 @@ def populate_dgraph(client, df):
             "dgraph.type": "Partido",
             "id_partido": p_id,
             "partido_fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
+            "evento": clean_str(r["evento"]),
             "se_disputa_en_un": {"uid": f"_:{t_id}"}
         })
 
@@ -744,6 +749,13 @@ def populate_dgraph(client, df):
         u_id = clean_str(r["usuario_id"])
         p_id = clean_str(r["partido_id"])
         t_id = clean_str(r["torneo_id"])
+        monto = clean_float(r["monto_apostado"])
+        ganancia = clean_float(r["ganancia_neta"])
+        if monto == 0:
+            raise ValueError(
+                f"monto_apostado no puede ser cero para la apuesta {a_id}."
+            )
+
         nquads.append({
             "uid": f"_:{a_id}",
             "dgraph.type": "Apuesta",
@@ -753,12 +765,13 @@ def populate_dgraph(client, df):
             "torneo": {"uid": f"_:{t_id}"},
             "tipo_apuesta": clean_str(r["tipo_apuesta"]),
             "categoria": clean_str(r["categoria"]),
+            "informacion_apuesta": clean_str(r["informacion_apuesta"]),
             "entidad_apuesta": (clean_str(r["entidad_apuesta"]) or "").lower(),
             "seleccion": clean_str(r["pronostico"]),
             "cuota": clean_float(r["cuota"]),
-            "monto": clean_float(r["monto_apostado"]),
-            "ganancia": clean_float(r["ganancia_neta"]),
-            "porcentaje_ganancia": clean_float(r["porcentaje_ganancia"]),
+            "monto": monto,
+            "ganancia": ganancia,
+            "porcentaje_ganancia": round(ganancia / monto * 100, 2),
             "apuesta_fecha": f"{clean_str(r['fecha'])}T00:00:00Z",
             "semana": clean_int(r["semana"]),
             "estado": (clean_str(r["estado_apuesta"]) or "").lower()

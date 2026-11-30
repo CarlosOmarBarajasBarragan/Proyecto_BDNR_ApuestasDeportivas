@@ -13,7 +13,7 @@ def create_schema(client):
     fecha_registro: datetime .
     saldo: float .
     porcentaje_victorias: float @index(float) .
-    es_amigo_de: [uid] @reverse .
+    es_amigo_de: [uid] .
     registra_una: [uid] .
 
     pais: string @index(hash) .
@@ -27,9 +27,10 @@ def create_schema(client):
     torneo: uid @reverse .
     tipo_apuesta: string .
     categoria: string .
+    informacion_apuesta: string .
     entidad_apuesta: string @index(hash) .
     seleccion: string @index(hash) .
-    cuota: float .
+    cuota: float @index(float) .
     monto: float .
     ganancia: float .
     porcentaje_ganancia: float @index(float) .
@@ -47,18 +48,16 @@ def create_schema(client):
     equipo_nombre: string @index(hash) .
     juega_en_un: [uid] @reverse .
     equipo_genera: uid .
+    se_enfrentan_en_un: [uid] @reverse .
 
     torneo_nombre: string @index(hash) .
     torneo_genera: uid .
 
     id_partido: string @index(hash) .
     partido_fecha: datetime .
+    evento: string .
     se_disputa_en_un: uid @reverse .
     partido_genera: uid .
-
-    dt_nombre: string .
-    dirige_a: uid .
-    dt_genera: uid .
 
     goles: int @index(int) .
     asistencias: int @index(int) .
@@ -96,6 +95,7 @@ def create_schema(client):
         torneo
         tipo_apuesta
         categoria
+        informacion_apuesta
         entidad_apuesta
         seleccion
         cuota
@@ -122,6 +122,7 @@ def create_schema(client):
         proviene_de
         juega_en_un
         equipo_genera
+        se_enfrentan_en_un
     }
 
     type Torneo {
@@ -133,15 +134,9 @@ def create_schema(client):
     type Partido {
         id_partido
         partido_fecha
+        evento
         se_disputa_en_un
         partido_genera
-    }
-
-    type DT {
-        dt_nombre
-        proviene_de
-        dirige_a
-        dt_genera
     }
 
     type Estadisticas {
@@ -199,6 +194,7 @@ def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
         apuestas_disponibles(func: eq(seleccion, $nombre_jugador)) {
             id_apuesta
             tipo_apuesta
+            informacion_apuesta
             entidad_apuesta
             seleccion
             cuota
@@ -239,16 +235,17 @@ def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
     return json.loads(res.json)
 
 
-def query_apuestas_por_ganancia(client, min_porcentaje_ganancia: float):
+def query_apuestas_por_cuota(client, min_cuota: float):
     query = """
-    query q($min_ganancia: float) {
+    query q($min_cuota: float) {
         apuestas_recomendadas(
-            func: ge(porcentaje_ganancia, $min_ganancia),
-            orderdesc: porcentaje_ganancia,
+            func: ge(cuota, $min_cuota),
+            orderdesc: cuota,
             first: 5
         ) {
             id_apuesta
             tipo_apuesta
+            informacion_apuesta
             entidad_apuesta
             seleccion
             cuota
@@ -258,20 +255,18 @@ def query_apuestas_por_ganancia(client, min_porcentaje_ganancia: float):
             partido {
                 id_partido
                 fecha: partido_fecha
+                evento
             }
             
             torneo {
                 liga: torneo_nombre
-                equipos: ~juega_en_un {
-                    equipo: equipo_nombre
-                }
             }
         }
     }
     """
 
     variables = {
-        '$min_ganancia': str(min_porcentaje_ganancia)
+        '$min_cuota': str(min_cuota)
     }
 
     res = client.txn(read_only=True).query(query, variables=variables)
@@ -403,6 +398,7 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
             apuestas_semana: registra_una @filter(eq(semana, $semana)) {
                 id_apuesta
                 tipo_apuesta
+                informacion_apuesta
                 entidad_apuesta
                 seleccion
                 cuota
@@ -418,6 +414,7 @@ def query_competencia_semanal_amigo(client, nombre_usuario: str, nombre_amigo: s
             apuestas_semana: registra_una @filter(eq(semana, $semana)) {
                 id_apuesta
                 tipo_apuesta
+                informacion_apuesta
                 entidad_apuesta
                 seleccion
                 cuota

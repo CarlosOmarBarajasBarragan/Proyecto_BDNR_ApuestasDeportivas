@@ -276,15 +276,8 @@ def menu():
                     equipo_b = input("Ingrese el nombre del Equipo B: ")
                     consultar_requerimiento("mongo", "5", equipo=equipo, equipo_b=equipo_b)
                 elif bet_option == "2":
-                    porcentaje_ganancia = input("Ingrese el porcentaje de ganancia (opcional): ")
-                    liga = input("Ingrese el torneo (opcional): ")
-                    equipo = input("Ingrese el equipo (opcional): ")
-                    consultar_requerimiento(
-                        "dgraph", "2",
-                        porcentaje_ganancia=porcentaje_ganancia or None,
-                        liga=liga or None,
-                        equipo=equipo or None
-                    )
+                    cuota = input("Ingrese la cuota mínima: ")
+                    consultar_requerimiento("dgraph", "2", cuota=cuota)
                 elif bet_option == "3":
                     min_racha = input(
                         "Ingrese el mínimo de partidos consecutivos ganados (predeterminado 1): "

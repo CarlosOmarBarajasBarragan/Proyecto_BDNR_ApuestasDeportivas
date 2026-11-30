@@ -2,7 +2,7 @@ import falcon
 
 from DGraph.model import (
     query_apuestas_populares_amigo,
-    query_apuestas_por_ganancia,
+    query_apuestas_por_cuota,
     query_competencia_semanal_amigo,
     query_amigos_usuario,
     query_equipos_en_racha,
@@ -48,18 +48,18 @@ class DgraphApuestasResource:
             )
 
         elif req_num == "2":
-            porcentaje = req.get_param("porcentaje_ganancia")
+            cuota = req.get_param("cuota")
             try:
-                min_porcentaje = float(porcentaje) if porcentaje else 0.0
+                min_cuota = float(cuota) if cuota else 0.0
             except ValueError as exc:
                 raise falcon.HTTPBadRequest(
-                    description="porcentaje_ganancia debe ser numérico."
+                    description="cuota debe ser numérica."
                 ) from exc
 
-            result = query_apuestas_por_ganancia(self.client, min_porcentaje)
+            result = query_apuestas_por_cuota(self.client, min_cuota)
             apuestas = result.get("data", {}).get("apuestas_recomendadas", [])
             liga = req.get_param("liga")
-            equipo = req.get_param("equipo")
+            equipo = (req.get_param("equipo") or "").strip()
             if liga:
                 apuestas = [
                     apuesta for apuesta in apuestas
@@ -69,13 +69,18 @@ class DgraphApuestasResource:
                     )
                 ]
             if equipo:
+                equipo_normalizado = equipo.casefold()
                 apuestas = [
                     apuesta for apuesta in apuestas
-                    if equipo in (apuesta.get("seleccion") or "")
+                    if equipo_normalizado in (
+                        apuesta.get("seleccion") or ""
+                    ).casefold()
                     or any(
-                        equipo == equipo_data.get("equipo")
-                        for torneo in self._as_list(apuesta.get("torneo"))
-                        for equipo_data in self._as_list(torneo.get("equipos"))
+                        equipo_normalizado == nombre_equipo.strip().casefold()
+                        for partido in self._as_list(apuesta.get("partido"))
+                        for nombre_equipo in (
+                            partido.get("evento") or ""
+                        ).split(" vs ")
                     )
                 ]
             result.setdefault("data", {})["apuestas_recomendadas"] = apuestas

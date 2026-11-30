@@ -11,7 +11,7 @@ from connect import (
     get_cassandra_session,
     get_dgraph_client,
 )
-from Cassandra.client import populate_apuestas_usuario
+from Cassandra.client import populate_apuestas_rentables, populate_apuestas_usuario
 
 
 def parse_date(val):
@@ -33,10 +33,11 @@ def clean_float(val, default=0.0):
 
 
 # ==============================================================================
-# 1. POPULATE CASSANDRA (7 Tablas)
+# 1. POPULATE CASSANDRA (8 Tablas)
 # ==============================================================================
 def populate_cassandra(session, df, keyspace="apuestas_ks"):
     populate_apuestas_usuario(session, df, keyspace)
+    populate_apuestas_rentables(session, df, keyspace)
 
     ddls = [
         """
@@ -235,7 +236,7 @@ def populate_cassandra(session, df, keyspace="apuestas_ks"):
             clean_float(r["saldo_resultante"])
         ))
 
-    print("Cassandra poblado exitosamente (7 tablas).")
+    print("Cassandra poblado exitosamente (8 tablas).")
 
 
 # ==============================================================================

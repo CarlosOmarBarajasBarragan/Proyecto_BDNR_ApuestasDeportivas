@@ -16,7 +16,9 @@ def print_resultado(data):
         print("No se encontraron resultados.")
         return
 
+    print()
     if isinstance(data, list):
+        print("=" * 50)
         for doc in data:
             for k, v in doc.items():
                 if not _has_printable_result(v):

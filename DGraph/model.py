@@ -3,9 +3,7 @@ import json
 import pydgraph
 from collections import Counter
 
-# ------------------------
 # SCHEMA
-# ------------------------
 def create_schema(client):
     schema = """
     user_nombre: string @index(hash) .

@@ -370,9 +370,8 @@ def populate_cassandra(session, df, keyspace=KEYSPACE):
     print("Cassandra poblado exitosamente (8 tablas).")
 
 
-# ==============================================================================
 # 2. POPULATE MONGODB (9 Colecciones con ObjectIds relacionales)
-# ==============================================================================
+# 
 def populate_mongodb(db, df):
     colecciones = [
         "Torneo", "Equipos", "Jugador", "Plantillas", "Partidos",
@@ -917,9 +916,7 @@ def populate_dgraph(client, df):
         txn.discard()
 
 
-# ==============================================================================
 # EJECUCIÓN PRINCIPAL (MongoDB y Cassandra)
-# ==============================================================================
 def run_populate(csv_path="data/instancias_esquema_unificado.csv"):
     df = pd.read_csv(csv_path)
 

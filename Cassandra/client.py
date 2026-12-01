@@ -1,149 +1,3 @@
-from datetime import date
-import hashlib
-import uuid
-
-
-KEYSPACE = "apuestas_ks"
-
-# Req 1
-def ensure_apuestas_usuario_schema(session, keyspace=KEYSPACE):
-    session.execute(
-        f"""
-        CREATE KEYSPACE IF NOT EXISTS {keyspace}
-        WITH replication = {{'class': 'SimpleStrategy', 'replication_factor': 1}}
-        """
-    )
-    session.set_keyspace(keyspace)
-    session.execute(
-        """
-        CREATE TABLE IF NOT EXISTS Apuestas_Usuario (
-            name_usuario text,
-            temporada text,
-            fecha_apuesta date,
-            apuesta_id text,
-            nombre_apuesta text,
-            monto_apostado float,
-            resultado_apuesta text,
-            ganancia_neta float,
-            cuota float,
-            PRIMARY KEY ((name_usuario, temporada), fecha_apuesta, apuesta_id)
-        ) WITH CLUSTERING ORDER BY (fecha_apuesta DESC, apuesta_id ASC)
-        """
-    )
-
-
-def populate_apuestas_usuario(session, data_frame, keyspace=KEYSPACE):
-    ensure_apuestas_usuario_schema(session, keyspace)
-    statement = session.prepare(
-        """
-        INSERT INTO Apuestas_Usuario (
-            name_usuario, temporada, fecha_apuesta, apuesta_id,
-            nombre_apuesta, monto_apostado, resultado_apuesta,
-            ganancia_neta, cuota
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-    )
-
-    apuestas = data_frame[data_frame["tipo_entidad"] == "Apuesta"]
-    for _, row in apuestas.iterrows():
-        fecha = date.fromisoformat(str(row["fecha"]).strip())
-        nombre_apuesta = (
-            f"{str(row['evento']).strip()} - {str(row['pronostico']).strip()}"
-        )
-        session.execute(
-            statement,
-            (
-                str(row["nombre_usuario"]).strip(),
-                str(row["temporada"]).strip(),
-                fecha,
-                str(row["apuesta_id"]).strip(),
-                nombre_apuesta,
-                float(row["monto_apostado"]),
-                str(row["estado_apuesta"]).strip(),
-                float(row["ganancia_neta"]),
-                float(row["cuota"]),
-            ),
-        )
-
-
-# Req 2
-
-def _crear_id_apuesta_timeuuid(apuesta_id, fecha):
-    # Derive a stable timeuuid so reloading the same CSV upserts instead of duplicating rows.
-    digest = hashlib.sha256(apuesta_id.encode("utf-8")).digest()
-    timestamp = (
-        (fecha.toordinal() - 1) * 24 * 60 * 60 * 10_000_000
-        + 0x01B21DD213814000
-    )
-    clock_seq = int.from_bytes(digest[:2], "big") & 0x3FFF
-    node = int.from_bytes(digest[2:8], "big") & 0xFFFFFFFFFFFF
-
-    fields = (
-        timestamp & 0xFFFFFFFF,
-        (timestamp >> 32) & 0xFFFF,
-        (timestamp >> 48) & 0x0FFF,
-        (clock_seq >> 8) & 0x3F,
-        clock_seq & 0xFF,
-        node,
-    )
-    return uuid.UUID(fields=fields, version=1)
-
-
-def populate_apuestas_rentables(session, data_frame, keyspace=KEYSPACE):
-    session.set_keyspace(keyspace)
-    session.execute(
-        """
-        CREATE TABLE IF NOT EXISTS Apuestas_Rentables (
-            name_usuario text,
-            temporada text,
-            ganancia_neta float,
-            id_apuesta timeuuid,
-            fecha_apuesta date,
-            tipo_apuesta text,
-            monto_apostado float,
-            resultado_apostado text,
-            cuota float,
-            PRIMARY KEY ((name_usuario, temporada), ganancia_neta, id_apuesta)
-        ) WITH CLUSTERING ORDER BY (ganancia_neta DESC, id_apuesta ASC)
-        """
-    )
-    statement = session.prepare(
-        """
-        INSERT INTO Apuestas_Rentables (
-            name_usuario, temporada, ganancia_neta, id_apuesta,
-            fecha_apuesta, tipo_apuesta, monto_apostado,
-            resultado_apostado, cuota
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-    )
-
-    apuestas = data_frame[data_frame["tipo_entidad"] == "Apuesta"]
-    for _, row in apuestas.iterrows():
-        fecha = date.fromisoformat(str(row["fecha"]).strip())
-        session.execute(
-            statement,
-            (
-                str(row["nombre_usuario"]).strip(),
-                str(row["temporada"]).strip(),
-                float(row["ganancia_neta"]),
-                _crear_id_apuesta_timeuuid(str(row["apuesta_id"]).strip(), fecha),
-                fecha,
-                str(row["tipo_apuesta"]).strip(),
-                float(row["monto_apostado"]),
-                str(row["estado_apuesta"]).strip(),
-                float(row["cuota"]),
-            ),
-        )
-
-
-
-
-
-
-## -------------------------------------------------
-# Consultas
-## -------------------------------------------------
-
 def consultar_historial_apuestas(session, usuario, temporada):
     rows = session.execute(
         """
@@ -187,6 +41,155 @@ def consultar_apuestas_rentables(session, usuario, temporada):
             "monto_apostado": row.monto_apostado,
             "resultado_apostado": row.resultado_apostado,
             "cuota": row.cuota,
+        }
+        for row in rows
+    ]
+
+
+def consultar_goleadores_torneo(session, torneo, temporada):
+    rows = session.execute(
+        """
+        SELECT goles_anotados, nombre_jugador, equipo, partidos_jugados
+        FROM apuestas_ks.Goleadores_Torneo
+        WHERE name_torneo = %s AND temporada = %s
+        LIMIT 5
+        """,
+        (torneo, temporada),
+    )
+    return [
+        {
+            "goles_anotados": row.goles_anotados,
+            "nombre_jugador": row.nombre_jugador,
+            "equipo": row.equipo,
+            "partidos_jugados": row.partidos_jugados,
+        }
+        for row in rows
+    ]
+
+
+def consultar_porteros_goleados_torneo(session, torneo, temporada):
+    rows = session.execute(
+        """
+        SELECT goles_recibidos, nombre_jugador, equipo, partidos_jugados,
+               porterias_cero
+        FROM apuestas_ks.Porteros_Goleados_Torneo
+        WHERE name_torneo = %s AND temporada = %s
+        LIMIT 5
+        """,
+        (torneo, temporada),
+    )
+    return [
+        {
+            "goles_recibidos": row.goles_recibidos,
+            "nombre_jugador": row.nombre_jugador,
+            "equipo": row.equipo,
+            "partidos_jugados": row.partidos_jugados,
+            "porterias_cero": row.porterias_cero,
+        }
+        for row in rows
+    ]
+
+
+def consultar_partidos_torneo(session, torneo, temporada, jornada=None):
+    if jornada is None:
+        rows = session.execute(
+            """
+            SELECT jornada, fecha, equipo_local, equipo_visitante, marcador, estado
+            FROM apuestas_ks.Partidos_Torneo
+            WHERE name_torneo = %s AND temporada = %s
+            """,
+            (torneo, temporada),
+        )
+    else:
+        rows = session.execute(
+            """
+            SELECT jornada, fecha, equipo_local, equipo_visitante, marcador, estado
+            FROM apuestas_ks.Partidos_Torneo
+            WHERE name_torneo = %s AND temporada = %s AND jornada = %s
+            """,
+            (torneo, temporada, jornada),
+        )
+    return [
+        {
+            "jornada": row.jornada,
+            "fecha": str(row.fecha),
+            "equipo_local": row.equipo_local,
+            "equipo_visitante": row.equipo_visitante,
+            "marcador": row.marcador,
+            "estado": row.estado,
+        }
+        for row in rows
+    ]
+
+
+def consultar_tarjetas_equipo(session, equipo, temporada):
+    rows = session.execute(
+        """
+        SELECT fecha, minuto, name_jugador, partido, tipo_tarjeta,
+               total_amarillas, total_rojas
+        FROM apuestas_ks.Tarjetas_Equipo
+        WHERE name_equipo = %s AND temporada = %s
+        """,
+        (equipo, temporada),
+    )
+    return [
+        {
+            "fecha": str(row.fecha),
+            "minuto": row.minuto,
+            "name_jugador": row.name_jugador,
+            "partido": row.partido,
+            "tipo_tarjeta": row.tipo_tarjeta,
+            "total_amarillas": row.total_amarillas,
+            "total_rojas": row.total_rojas,
+        }
+        for row in rows
+    ]
+
+
+def consultar_partidos_equipo(session, equipo, torneo, temporada):
+    rows = session.execute(
+        """
+        SELECT fecha, rival, condicion, marcador, resultado,
+               victorias, empates, derrotas
+        FROM apuestas_ks.Partidos_Equipo
+        WHERE name_equipo = %s AND name_torneo = %s AND temporada = %s
+        """,
+        (equipo, torneo, temporada),
+    )
+    return [
+        {
+            "fecha": str(row.fecha),
+            "rival": row.rival,
+            "condicion": row.condicion,
+            "marcador": row.marcador,
+            "resultado": row.resultado,
+            "victorias": row.victorias,
+            "empates": row.empates,
+            "derrotas": row.derrotas,
+        }
+        for row in rows
+    ]
+
+
+def consultar_transacciones_usuario(session, usuario, anio_actual):
+    rows = session.execute(
+        """
+        SELECT fecha, id_transaccion, tipo, monto, metodo_pago, estado,
+               saldo_resultante
+        FROM apuestas_ks.Transacciones_Usuario
+        WHERE name_usuario = %s AND anio_actual = %s
+        """,
+        (usuario, anio_actual),
+    )
+    return [
+        {
+            "fecha": str(row.fecha),
+            "id_transaccion": str(row.id_transaccion),
+            "tipo": row.tipo,
+            "monto": row.monto,
+            "metodo_pago": row.metodo_pago,
+            "estado": row.estado,
+            "saldo_resultante": row.saldo_resultante,
         }
         for row in rows
     ]

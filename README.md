@@ -12,6 +12,7 @@ La carga inicial de datos se realizará mediante archivos JSON, los cuales servi
 Una vez cargada la información, las consultas se ejecutarán desde una interfaz gráfica que funcionará como punto de interacción para el usuario. Las funcionalidades estarán organizadas de acuerdo con las necesidades de la aplicación y no dependerán directamente de una base de datos en particular. Es decir, el usuario podrá acceder a las distintas funcionalidades sin necesidad de conocer qué base de datos se utiliza para obtener la información.
 A nivel interno, cada funcionalidad se comunicará con la base de datos correspondiente según el tipo de información que necesite consultar o modificar. De esta manera, se busca aprovechar las fortalezas de Cassandra, MongoDB y Dgraph, manteniendo una experiencia de usuario consistente y centralizada.
 
+
 # Entorno de Bases de Datos - Casa de Apuestas
 
 Este proyecto utiliza MongoDB, Apache Cassandra y Dgraph. Todo el ecosistema está orquestado mediante Docker Compose para facilitar el desarrollo local.
@@ -59,3 +60,20 @@ uvicorn main:app --host 127.0.0.1 --port 8001
 ```bash
 python main.py
 ```
+
+## Casos de prueba para consultas Cassandra
+
+Usa estos valores en el menú para probar las consultas con los datos actuales del CSV:
+
+| Requerimiento | Datos de entrada | Resultado esperado |
+|---|---|---|
+| 1. Historial de apuestas | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 4 apuestas |
+| 2. Apuestas más rentables | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 4 apuestas (la consulta permite hasta 5) |
+| 3. Goleadores del torneo | Torneo: `LaLiga EA Sports`; temporada: `2025-2026` | 4 goleadores |
+| 4. Porteros más goleados | Torneo: `Premier League`; temporada: `2025-2026` | 1 portero: David Raya |
+| 5. Partidos del torneo | Torneo: `LaLiga EA Sports`; temporada: `2025-2026`; responder `n` al filtro por jornada | 3 partidos |
+| 6. Tarjetas del equipo | Equipo: `FC Barcelona`; temporada: `2025-2026` | 1 tarjeta |
+| 7. Partidos recientes del equipo | Equipo: `Arsenal FC`; torneo: `Premier League`; temporada: `2025-2026` | 3 partidos |
+| 8. Transacciones del usuario | Usuario: `Sofia Ramirez`; año: `2025` | 3 transacciones |
+
+Para el requerimiento 5 también puedes responder `s` e ingresar la jornada `10` para consultar únicamente los partidos de esa jornada de `LaLiga EA Sports`.

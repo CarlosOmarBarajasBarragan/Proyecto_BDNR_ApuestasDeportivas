@@ -140,8 +140,11 @@ def menu():
 
                     if opt == "1":
                         usuario = input("Ingrese el nombre de usuario: ")
-                        temporada = input("Ingrese el año actual (ej. 2026): ")
-                        consultar_requerimiento("cassandra", "8", usuario=usuario, temporada=temporada)
+                        anio_actual = input("Ingrese el año actual (ej. 2025): ")
+                        consultar_requerimiento(
+                            "cassandra", "8", usuario=usuario,
+                            anio_actual=anio_actual
+                        )
 
                 elif user_opc == "4":
                     print("\n--- MIS AMIGOS ---")

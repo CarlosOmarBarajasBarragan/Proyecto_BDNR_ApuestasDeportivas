@@ -1,7 +1,8 @@
 import pandas as pd
 import json
+import hashlib
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from bson import ObjectId
 import pydgraph
 
@@ -11,7 +12,8 @@ from connect import (
     get_cassandra_session,
     get_dgraph_client,
 )
-from Cassandra.client import populate_apuestas_rentables, populate_apuestas_usuario
+
+KEYSPACE = "apuestas_ks"
 
 
 def parse_date(val):
@@ -32,14 +34,67 @@ def clean_float(val, default=0.0):
     return default if pd.isna(val) else float(val)
 
 
+def _crear_id_apuesta_timeuuid(apuesta_id, fecha):
+    digest = hashlib.sha256(apuesta_id.encode("utf-8")).digest()
+    timestamp = (
+        (fecha.toordinal() - 1) * 24 * 60 * 60 * 10_000_000
+        + 0x01B21DD213814000
+    )
+    clock_seq = int.from_bytes(digest[:2], "big") & 0x3FFF
+    node = int.from_bytes(digest[2:8], "big") & 0xFFFFFFFFFFFF
+
+    fields = (
+        timestamp & 0xFFFFFFFF,
+        (timestamp >> 32) & 0xFFFF,
+        (timestamp >> 48) & 0x0FFF,
+        (clock_seq >> 8) & 0x3F,
+        clock_seq & 0xFF,
+        node,
+    )
+    return uuid.UUID(fields=fields, version=1)
+
+
 # ==============================================================================
 # 1. POPULATE CASSANDRA (8 Tablas)
 # ==============================================================================
-def populate_cassandra(session, df, keyspace="apuestas_ks"):
-    populate_apuestas_usuario(session, df, keyspace)
-    populate_apuestas_rentables(session, df, keyspace)
+def populate_cassandra(session, df, keyspace=KEYSPACE):
+    session.execute(
+        f"""
+        CREATE KEYSPACE IF NOT EXISTS {keyspace}
+        WITH replication = {{'class': 'SimpleStrategy', 'replication_factor': 1}}
+        """
+    )
+    session.set_keyspace(keyspace)
 
     ddls = [
+        """
+        CREATE TABLE IF NOT EXISTS Apuestas_Usuario (
+            name_usuario text,
+            temporada text,
+            fecha_apuesta date,
+            apuesta_id text,
+            nombre_apuesta text,
+            monto_apostado float,
+            resultado_apuesta text,
+            ganancia_neta float,
+            cuota float,
+            PRIMARY KEY ((name_usuario, temporada), fecha_apuesta, apuesta_id)
+        ) WITH CLUSTERING ORDER BY (fecha_apuesta DESC, apuesta_id ASC);
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS Apuestas_Rentables (
+            name_usuario text,
+            temporada text,
+            ganancia_neta float,
+            id_apuesta timeuuid,
+            fecha_apuesta date,
+            tipo_apuesta text,
+            monto_apostado float,
+            resultado_apostado text,
+            cuota float,
+            PRIMARY KEY ((name_usuario, temporada), ganancia_neta, id_apuesta)
+        ) WITH CLUSTERING ORDER BY (ganancia_neta DESC, id_apuesta ASC);
+        """,
         """
         CREATE TABLE IF NOT EXISTS Goleadores_Torneo (
             name_torneo text,
@@ -124,30 +179,106 @@ def populate_cassandra(session, df, keyspace="apuestas_ks"):
     for ddl in ddls:
         session.execute(ddl)
 
+    tablas = (
+        "Apuestas_Usuario",
+        "Apuestas_Rentables",
+        "Goleadores_Torneo",
+        "Porteros_Goleados_Torneo",
+        "Partidos_Torneo",
+        "Tarjetas_Equipo",
+        "Partidos_Equipo",
+        "Transacciones_Usuario",
+    )
+    for tabla in tablas:
+        session.execute(f"TRUNCATE {tabla}")
+
+    stmt_apuesta = session.prepare("""
+        INSERT INTO Apuestas_Usuario (
+            name_usuario, temporada, fecha_apuesta, apuesta_id,
+            nombre_apuesta, monto_apostado, resultado_apuesta,
+            ganancia_neta, cuota
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """)
+    stmt_rentable = session.prepare("""
+        INSERT INTO Apuestas_Rentables (
+            name_usuario, temporada, ganancia_neta, id_apuesta,
+            fecha_apuesta, tipo_apuesta, monto_apostado,
+            resultado_apostado, cuota
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """)
+    apuestas_df = df[df["tipo_entidad"] == "Apuesta"]
+    for _, r in apuestas_df.iterrows():
+        fecha = date.fromisoformat(str(r["fecha"]).strip())
+        nombre_apuesta = (
+            f"{str(r['evento']).strip()} - {str(r['pronostico']).strip()}"
+        )
+        apuesta_id = str(r["apuesta_id"]).strip()
+        usuario = str(r["nombre_usuario"]).strip()
+        temporada = str(r["temporada"]).strip()
+        monto = float(r["monto_apostado"])
+        resultado = str(r["estado_apuesta"]).strip()
+        ganancia = float(r["ganancia_neta"])
+        cuota = float(r["cuota"])
+
+        session.execute(
+            stmt_apuesta,
+            (
+                usuario, temporada, fecha, apuesta_id, nombre_apuesta,
+                monto, resultado, ganancia, cuota,
+            ),
+        )
+        session.execute(
+            stmt_rentable,
+            (
+                usuario, temporada, ganancia,
+                _crear_id_apuesta_timeuuid(apuesta_id, fecha),
+                fecha, str(r["tipo_apuesta"]).strip(), monto, resultado, cuota,
+            ),
+        )
+
     jugadores_df = df[df["tipo_entidad"] == "Jugador"].set_index("jugador_id")
     partidos_df = df[df["tipo_entidad"] == "Partido"].set_index("partido_id")
     stats_df = df[df["tipo_entidad"] == "Estadistica_Jugador_Partido"]
 
     stmt_gol = session.prepare("""
-        INSERT INTO Goleadores_Torneo (name_torneo, temporada, goles_anotados, nombre_jugador, equipo, partidos_jugados)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO Goleadores_Torneo (
+            name_torneo, temporada, goles_anotados, nombre_jugador, equipo,
+            partidos_jugados
+        ) VALUES (?, ?, ?, ?, ?, ?)
     """)
     stmt_por = session.prepare("""
-        INSERT INTO Porteros_Goleados_Torneo (name_torneo, temporada, goles_recibidos, nombre_jugador, equipo, partidos_jugados, porterias_cero)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO Porteros_Goleados_Torneo (
+            name_torneo, temporada, goles_recibidos, nombre_jugador, equipo,
+            partidos_jugados, porterias_cero
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
     """)
-    for (torneo, temp, j_id, j_nom, eq), grp in stats_df.groupby(
+    for (torneo, temp, jugador_id, jugador, equipo), group in stats_df.groupby(
         ["nombre_torneo", "temporada", "jugador_id", "nombre_jugador", "nombre_equipo"]
     ):
-        pos = jugadores_df.loc[j_id, "posicion"] if j_id in jugadores_df.index else ""
-        pj = int(grp["partidos_jugados"].sum())
-        if pos == "Portero":
+        posicion = (
+            jugadores_df.loc[jugador_id, "posicion"]
+            if jugador_id in jugadores_df.index
+            else ""
+        )
+        partidos_jugados = int(group["partidos_jugados"].sum())
+        if posicion == "Portero":
             session.execute(stmt_por, (
-                torneo, temp, int(grp["goles_recibidos"].sum()), j_nom, eq, pj, int(grp["porterias_a_cero"].sum())
+                torneo,
+                temp,
+                int(group["goles_recibidos"].sum()),
+                jugador,
+                equipo,
+                partidos_jugados,
+                int(group["porterias_a_cero"].sum()),
             ))
         else:
             session.execute(stmt_gol, (
-                torneo, temp, int(grp["goles_anotados"].sum()), j_nom, eq, pj
+                torneo,
+                temp,
+                int(group["goles_anotados"].sum()),
+                jugador,
+                equipo,
+                partidos_jugados,
             ))
 
     stmt_pt = session.prepare("""

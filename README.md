@@ -67,12 +67,12 @@ Usa estos valores en el menú para probar las consultas con los datos actuales d
 
 | Requerimiento | Datos de entrada | Resultado esperado |
 |---|---|---|
-| 1. Historial de apuestas | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 4 apuestas |
-| 2. Apuestas más rentables | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 4 apuestas (la consulta permite hasta 5) |
-| 3. Goleadores del torneo | Torneo: `LaLiga EA Sports`; temporada: `2025-2026` | 4 goleadores |
-| 4. Porteros más goleados | Torneo: `Premier League`; temporada: `2025-2026` | 1 portero: David Raya |
+| 1. Historial de apuestas | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 6 apuestas |
+| 2. Apuestas más rentables | Usuario: `Sofia Ramirez`; temporada: `2025-2026` | 5 apuestas; la apuesta `APO-022` queda fuera por su ganancia neta de `5.0` |
+| 3. Goleadores del torneo | Torneo: `LaLiga EA Sports`; temporada: `2025-2026` | Top 5 de 6; Pedri Gonzalez queda fuera |
+| 4. Porteros más goleados | Torneo: `Premier League`; temporada: `2025-2026` | Top 5 de 6; Neto queda fuera |
 | 5. Partidos del torneo | Torneo: `LaLiga EA Sports`; temporada: `2025-2026`; responder `n` al filtro por jornada | 3 partidos |
-| 6. Tarjetas del equipo | Equipo: `FC Barcelona`; temporada: `2025-2026` | 1 tarjeta |
+| 6. Tarjetas del equipo | Equipo: `FC Barcelona`; temporada: `2025-2026` | 7 incidencias de tarjeta |
 | 7. Partidos recientes del equipo | Equipo: `Arsenal FC`; torneo: `Premier League`; temporada: `2025-2026` | 3 partidos |
 | 8. Transacciones del usuario | Usuario: `Sofia Ramirez`; año: `2025` | 3 transacciones |
 

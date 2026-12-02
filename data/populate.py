@@ -1,6 +1,5 @@
 import pandas as pd
 import json
-import hashlib
 import uuid
 from datetime import date, datetime
 from bson import ObjectId
@@ -32,26 +31,6 @@ def clean_int(val, default=0):
 
 def clean_float(val, default=0.0):
     return default if pd.isna(val) else float(val)
-
-
-def _crear_id_apuesta_timeuuid(apuesta_id, fecha):
-    digest = hashlib.sha256(apuesta_id.encode("utf-8")).digest()
-    timestamp = (
-        (fecha.toordinal() - 1) * 24 * 60 * 60 * 10_000_000
-        + 0x01B21DD213814000
-    )
-    clock_seq = int.from_bytes(digest[:2], "big") & 0x3FFF
-    node = int.from_bytes(digest[2:8], "big") & 0xFFFFFFFFFFFF
-
-    fields = (
-        timestamp & 0xFFFFFFFF,
-        (timestamp >> 32) & 0xFFFF,
-        (timestamp >> 48) & 0x0FFF,
-        (clock_seq >> 8) & 0x3F,
-        clock_seq & 0xFF,
-        node,
-    )
-    return uuid.UUID(fields=fields, version=1)
 
 
 # ==============================================================================
@@ -86,7 +65,7 @@ def populate_cassandra(session, df, keyspace=KEYSPACE):
             name_usuario text,
             temporada text,
             ganancia_neta float,
-            id_apuesta timeuuid,
+            id_apuesta text,
             fecha_apuesta date,
             tipo_apuesta text,
             monto_apostado float,
@@ -231,7 +210,7 @@ def populate_cassandra(session, df, keyspace=KEYSPACE):
             stmt_rentable,
             (
                 usuario, temporada, ganancia,
-                _crear_id_apuesta_timeuuid(apuesta_id, fecha),
+                apuesta_id,
                 fecha, str(r["tipo_apuesta"]).strip(), monto, resultado, cuota,
             ),
         )

@@ -3,18 +3,6 @@ import json
 import pydgraph
 from collections import Counter
 
-# ------------------------
-# DROP ALL
-# ------------------------
-def drop_all(client):
-    confirm = input("Esto eliminará TODO el grafo. ¿Continuar? (s/n): ")
-
-    if confirm.lower() == "s":
-        client.alter(pydgraph.Operation(drop_all=True))
-        print("Schema y datos eliminados completamente")
-    else:
-        print("Operación cancelada")
-
 
 def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
     query = """

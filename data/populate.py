@@ -895,7 +895,7 @@ def populate_dgraph(client, df):
         txn.discard()
 
 
-# EJECUCIÓN PRINCIPAL (MongoDB y Cassandra)
+# EJECUCIÓN PRINCIPAL (MongoDB y Cassandra y Dgraph)
 def run_populate(csv_path="data/instancias_esquema_unificado.csv"):
     df = pd.read_csv(csv_path)
 

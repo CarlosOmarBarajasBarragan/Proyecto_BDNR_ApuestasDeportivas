@@ -77,3 +77,18 @@ Usa estos valores en el menú para probar las consultas con los datos actuales d
 | 8. Transacciones del usuario | Usuario: `Sofia Ramirez`; año: `2025` | 3 transacciones |
 
 Para el requerimiento 5 también puedes responder `s` e ingresar la jornada `10` para consultar únicamente los partidos de esa jornada de `LaLiga EA Sports`.
+
+# Casos de prueba de consultas de mongodb 
+
+
+| Requerimiento | Datos de entrada | Resultado esperado |
+|---|---|---|
+| 1. Historial de goles del jugador | Jugador: `Vinicius Junior`; competición: `LaLiga EA Sports` | 1 registro con 2 goles contra FC Barcelona |
+| 2. Historial de apuestas del usuario | Usuario: `Sofia Ramirez` | 6 apuestas en el historial y resumen por torneo |
+| 3. Rendimiento del jugador por temporada | Jugador: `Vinicius Junior`; temporada: `2025-2026` | 2 registros de rendimiento |
+| 4. Jugadores más jóvenes por torneo | Torneo: `Premier League` | 5 jugadores |
+| 5. Enfrentamientos entre dos equipos | Equipo A: `Arsenal FC`; equipo B: `Liverpool FC` | 2 partidos y su balance |
+| 6. Trayectoria del jugador | Jugador: `Vinicius Junior` | Trayectoria en Real Madrid CF |
+| 7. Resultados del equipo por temporada | Equipo: `Arsenal FC`; temporada: `2025-2026` | 4 partidos |
+| 8. Tabla de posiciones | Torneo: `LaLiga EA Sports`; temporada: `2025-2026` | 3 equipos: Real Madrid CF, FC Barcelona y Atletico de Madrid |
+

@@ -30,12 +30,6 @@ def get_cassandra_session(hosts=['127.0.0.1'], port=9042):
 
 
 def setup_mongo_indexes(db):
-    # Búsquedas por nombre o email
-    db.Torneo.create_index([("nombre", 1)], unique=True)
-    db.Equipos.create_index([("nombre", 1)])
-    db.Usuarios.create_index([("email", 1)], unique=True)
-    db.Jugador.create_index([("nombre", 1)])
-
     # Req. 1 y Req. 3: Estadísticas de jugador por partido
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("competicion", 1)])
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("temporada", 1), ("fecha_partido", 1)])

@@ -92,3 +92,18 @@ Para el requerimiento 5 también puedes responder `s` e ingresar la jornada `10`
 | 7. Resultados del equipo por temporada | Equipo: `Arsenal FC`; temporada: `2025-2026` | 4 partidos |
 | 8. Tabla de posiciones | Torneo: `LaLiga EA Sports`; temporada: `2025-2026` | 3 equipos: Real Madrid CF, FC Barcelona y Atletico de Madrid |
 
+
+
+# Casos de prueba de consultas de DGraph 
+
+
+| Requerimiento | Datos de entrada | Resultado esperado |
+|---|---|---|
+| 1. Recomendacion jugadores por posicion | Jugador: `Vinicius Junior` | Posicion: `Delantero` | Conjunto de jugadores con su misma posición |
+| 2. Recomendacion apuestas por cuota | Cuota: `1.5` | Multiples apuestas con mayor o igual cuota mostrando su informacion general |
+| 3. Amigos del usuario | User: `Carlos Mendoza`| 3 amigos |
+| 4. Ranking usuarios continente | Continente: `America` | Los mejores usuarios con mayor porcentaje de victorias de America |
+| 5. Equpos en racha | Numero Partidos: `4` | 2 equipos junto con los datos de sus partidos |
+| 6. Competencia semanal vs amigo | User: `Carlos Mendoza`| Amigo: `Sofia Ramirez` | Semana: `43` | Los resultados de las apuestas de ambos en la semana 43 |
+| 7. Mejores jugadores por liga | Liga: `Premier League`| Los 5 jugadores con mas (G+A)
+| 8. Apuestas populares amigo | User: `Carlos Mendoza`; Amigo: `Sofia Ramirez` | Entidad: `Equipo`| Arsenal FC |

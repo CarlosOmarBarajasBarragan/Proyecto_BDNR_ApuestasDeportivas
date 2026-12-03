@@ -7,7 +7,7 @@ from collections import Counter
 def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
     query = """
     query q($nombre_jugador: string, $posicion: string) {
-        var(func: eq(jugador_nombre, $nombre_jugador)) @filter(has(posicion)) {
+        var(func: eq(jugador_nombre, $nombre_jugador)) {
             JUGADOR_BASE as uid
         }
 
@@ -75,11 +75,7 @@ def query_jugador_y_similares(client, nombre_jugador: str, posicion: str):
 def query_apuestas_por_cuota(client, min_cuota: float):
     query = """
     query q($min_cuota: float) {
-        apuestas_recomendadas(
-            func: ge(cuota, $min_cuota),
-            orderdesc: cuota,
-            first: 5
-        ) {
+        apuestas_recomendadas(func: ge(cuota, $min_cuota),orderdesc: cuota,first: 5) {
             id_apuesta
             tipo_apuesta
             informacion_apuesta
@@ -131,7 +127,6 @@ def query_amigos_usuario(client, nombre_usuario: str):
                 user_nombre
                 email
                 fecha_registro
-                saldo
                 porcentaje_victorias
                 proviene_de {
                     pais
@@ -156,7 +151,7 @@ def query_ranking_usuarios_continente(client, continente: str):
     query = """
     query q($continente: string) {
         var(func: eq(continente, $continente)) {
-            ~proviene_de @filter(has(porcentaje_victorias)) {
+            ~proviene_de {
                 USUARIOS_CONTINENTE as uid
             }
         }
@@ -192,10 +187,7 @@ def query_equipos_en_racha(client, min_partidos_racha: int):
             EQUIPOS_FILTRADOS as uid
         }
 
-        equipos_en_racha(
-            func: uid(EQUIPOS_FILTRADOS),
-            orderdesc: val(RACHA_EQUIPO),
-            first: 5
+        equipos_en_racha(func: uid(EQUIPOS_FILTRADOS),orderdesc: val(RACHA_EQUIPO),first: 5
         ) @filter(ge(val(RACHA_EQUIPO), $min_racha)) {
             nombre: equipo_nombre
             juega_en_un {
@@ -326,7 +318,6 @@ def query_mejores_jugadores_liga(client, nombre_liga: str):
     jugadores = data.get("mejores_jugadores", [])
     for jugador in jugadores:
         stats = jugador.get("estadisticas")
-        # Maneja tanto dict único (uid) como lista por compatibilidad
         if isinstance(stats, list):
             stats_obj = stats[0] if stats else {}
         elif isinstance(stats, dict):
@@ -347,13 +338,16 @@ def query_mejores_jugadores_liga(client, nombre_liga: str):
         reverse=True
     )
 
-    data["mejores_jugadores"] = jugadores[:10]
+    data["mejores_jugadores"] = jugadores[:5]
     return data
 
 
-def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: str):
+def query_apuestas_populares_amigo(
+    client, nombre_usuario: str, nombre_amigo: str, entidad: str
+):
+    entidad_solicitada = entidad.lower()
     query = """
-    query q($usuario: string, $amigo: string) {
+    query q($usuario: string, $amigo: string, $entidad: string) {
         usuario(func: eq(user_nombre, $usuario)) {
             nombre: user_nombre
             amigos: es_amigo_de {
@@ -362,7 +356,7 @@ def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: st
             }
             amigo_seleccionado: es_amigo_de @filter(eq(user_nombre, $amigo)) {
                 nombre: user_nombre
-                apuestas: registra_una {
+                apuestas: registra_una @filter(eq(entidad_apuesta, $entidad)) {
                     entidad_apuesta
                     seleccion
                 }
@@ -373,32 +367,34 @@ def query_apuestas_populares_amigo(client, nombre_usuario: str, nombre_amigo: st
 
     variables = {
         '$usuario': nombre_usuario,
-        '$amigo': nombre_amigo
+        '$amigo': nombre_amigo,
+        '$entidad': entidad_solicitada
     }
 
     res = client.txn(read_only=True).query(query, variables=variables)
     data = json.loads(res.json)
 
-    conteos = {
-        "jugador": Counter(),
-        "equipo": Counter(),
-        "torneo": Counter()
-    }
+    conteos = Counter()
 
     usuarios = data.get("usuario", [])
     if usuarios:
         amigos_sel = usuarios[0].get("amigo_seleccionado", [])
         if amigos_sel:
             for apuesta in amigos_sel[0].get("apuestas", []):
-                entidad = (apuesta.get("entidad_apuesta") or "").strip().lower()
+                entidad_apuesta = (
+                    apuesta.get("entidad_apuesta") or ""
+                ).strip().lower()
                 seleccion = apuesta.get("seleccion")
-                if entidad in conteos and seleccion:
-                    conteos[entidad][seleccion] += 1
+                if entidad_apuesta == entidad_solicitada and seleccion:
+                    conteos[seleccion] += 1
 
-    resumen = {}
-    for cat in ("jugador", "equipo", "torneo"):
-        top = conteos[cat].most_common(1)
-        resumen[cat] = {"seleccion": top[0][0], "total_apuestas": top[0][1]} if top else None
+    top = conteos.most_common(1)
+    resumen = {
+        entidad_solicitada: (
+            {"seleccion": top[0][0], "total_apuestas": top[0][1]}
+            if top else None
+        )
+    }
 
     return {
         "amigo": nombre_amigo,

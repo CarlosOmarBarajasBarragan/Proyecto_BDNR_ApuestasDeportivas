@@ -166,7 +166,9 @@ def menu():
                     elif opt == "3":
                         usuario = input("Ingrese tu nombre de usuario: ")
                         amigo = input("Ingrese el username del amigo: ")
-                        consultar_requerimiento("dgraph", "8",usuario=usuario,amigo=amigo)
+                        print("Entidades disponibles: Jugador o Equipo")
+                        entidad = input("Ingrese la entidad de la apuesta: ")
+                        consultar_requerimiento("dgraph", "8", usuario=usuario,amigo=amigo, entidad=entidad)
 
             # 2. TORNEOS
             elif user_option == "2":

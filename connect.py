@@ -1,6 +1,7 @@
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure
 from cassandra.cluster import Cluster
+from cassandra.policies import DCAwareRoundRobinPolicy
 import pydgraph
 
 
@@ -18,9 +19,14 @@ def get_mongo_db(uri="mongodb://localhost:27017/", db_name="apuestas_db"):
 
 
 ## CONEXIÓN A CASSANDRA
-def get_cassandra_session(hosts=['127.0.0.1'], port=9042):
+def get_cassandra_session(hosts=('127.0.0.1',), port=9042):
     try:
-        cluster = Cluster(hosts, port=port)
+        cluster = Cluster(
+            contact_points=hosts,
+            port=port,
+            protocol_version=5,
+            load_balancing_policy=DCAwareRoundRobinPolicy(local_dc="datacenter1"),
+        )
         session = cluster.connect()
         print("Conectado exitosamente a Apache Cassandra")
         return cluster, session

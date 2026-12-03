@@ -30,26 +30,32 @@ def get_cassandra_session(hosts=['127.0.0.1'], port=9042):
 
 
 def setup_mongo_indexes(db):
-    # Req. 1 y Req. 3: Estadísticas de jugador por partido
+    # Crear índices en MongoDB para optimizar consultas según los requisitos
+    db.Jugador.create_index("nombre")                 # Req 1, 3, 6
+    db.Equipos.create_index("nombre")                 # Req 5, 7
+    db.Torneo.create_index("nombre")                  # Req 4, 8
+    db.Usuarios.create_index("email")                 # Req 2 ($or)
+    db.Usuarios.create_index("nombre")                # Req 2 ($or)
+
+    # Req 1 y 3
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("competicion", 1)])
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("temporada", 1), ("fecha_partido", 1)])
 
-    # Req. 2: Apuestas por usuario (agrupadas por estado/torneo y cronológicas)
-    db.Apuestas.create_index([("usuario_id", 1), ("estado", 1), ("torneo", 1)])
+    # Req 2 (find con sort y pipeline por prefijo usuario_id)
     db.Apuestas.create_index([("usuario_id", 1), ("fecha", -1)])
 
-    # Req. 4: Jugadores más jóvenes por torneo y temporada
+    # Req 4
     db.Plantillas.create_index([("torneo_id", 1), ("temporada", 1), ("fecha_nacimiento", -1)])
 
-    # Req. 5 y Req. 7: Enfrentamientos directos y resultados de equipo (local/visitante)
+    # Req 5
     db.Partidos.create_index([("local.equipo_id", 1), ("visitante.equipo_id", 1)])
+
+    # Req 7 (una rama del $or por índice)
     db.Partidos.create_index([("local.equipo_id", 1), ("temporada", 1), ("fecha_partido", -1)])
     db.Partidos.create_index([("visitante.equipo_id", 1), ("temporada", 1), ("fecha_partido", -1)])
 
-    # Req. 8: Tabla de posiciones ordenada por puntos
-    db.Tabla_posiciones.create_index([("torneo_id", 1), ("temporada", 1), ("puntos", -1)])
-
-    print("Índices de MongoDB verificados/creados correctamente.")
+    # Req 8 (filtro + sort completo)
+    db.Tabla_posiciones.create_index([("torneo_id", 1), ("temporada", 1), ("puntos", -1), ("diferencia_goles", -1)])
 
 
 ## CONEXIÓN A DGRAPH

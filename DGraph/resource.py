@@ -16,7 +16,6 @@ class DgraphApuestasResource:
     ENTIDADES_APUESTAS_POPULARES = {
         "Jugador": "entidad_jugador",
         "Equipo": "entidad_equipo",
-        "Torneo": "entidad_torneo",
     }
 
     def __init__(self, client):
@@ -38,6 +37,80 @@ class DgraphApuestasResource:
                 description=f"Falta el parámetro obligatorio: {name}"
             )
         return value.strip()
+
+    @staticmethod
+    def _formatear_lugar(lugar):
+        lugares = DgraphApuestasResource._as_list(lugar)
+        if not lugares:
+            return None
+        dato = lugares[0]
+        return {
+            "pais": dato.get("pais"),
+            "region": dato.get("region"),
+            "continente": dato.get("continente"),
+            "capital": dato.get("capital"),
+        }
+
+    @classmethod
+    def _formatear_amigos_usuario(cls, result):
+        usuarios = cls._as_list(result.get("usuario_y_amigos"))
+        if not usuarios:
+            return {"usuario": None, "amigos": []}
+
+        usuario = usuarios[0]
+        amigos = []
+        for amigo in cls._as_list(usuario.get("es_amigo_de")):
+            amigos.append({
+                "username": amigo.get("user_nombre"),
+                "correo": amigo.get("email"),
+                "fecha_registro": amigo.get("fecha_registro"),
+                "porcentaje_victorias": amigo.get("porcentaje_victorias"),
+                "ubicacion": cls._formatear_lugar(amigo.get("proviene_de")),
+            })
+
+        return {
+            "usuario": {
+                "username": usuario.get("user_nombre"),
+                "correo": usuario.get("email"),
+                "fecha_registro": usuario.get("fecha_registro"),
+                "saldo": usuario.get("saldo"),
+                "porcentaje_victorias": usuario.get("porcentaje_victorias"),
+                "ubicacion": cls._formatear_lugar(usuario.get("proviene_de")),
+            },
+            "amigos": amigos,
+        }
+
+    @classmethod
+    def _formatear_competencia_semanal(cls, result):
+        for clave in ("usuario", "amigo"):
+            perfiles = cls._as_list(result.get(clave))
+            if not perfiles:
+                continue
+
+            perfil = perfiles[0]
+            apuestas_legibles = []
+
+            for indice, apuesta in enumerate(
+                cls._as_list(perfil.get("apuestas_semana")),
+                start=1,
+            ):
+                apuestas_legibles.append(
+                    f"Apuesta {indice}: "
+                    f"ID={apuesta.get('id_apuesta', 'N/D')} | "
+                    f"Tipo={apuesta.get('tipo_apuesta', 'N/D')} | "
+                    f"Informacion={apuesta.get('informacion_apuesta', 'N/D')} | "
+                    f"Entidad={apuesta.get('entidad_apuesta', 'N/D')} | "
+                    f"Seleccion={apuesta.get('seleccion', 'N/D')} | "
+                    f"Cuota={apuesta.get('cuota', 'N/D')} | "
+                    f"Monto={apuesta.get('monto', 'N/D')} | "
+                    f"Ganancia={apuesta.get('ganancia', 'N/D')} | "
+                    f"Semana={apuesta.get('semana', 'N/D')} | "
+                    f"Estado={apuesta.get('estado', 'N/D')}"
+                )
+
+            perfil["apuestas_semana"] = "\n".join(apuestas_legibles)
+
+        return result
 
     async def on_get(self, req, resp, req_num):
         if req_num == "1":
@@ -89,6 +162,7 @@ class DgraphApuestasResource:
             result = query_amigos_usuario(
                 self.client, self._required(req, "usuario")
             )
+            result = self._formatear_amigos_usuario(result)
 
         elif req_num == "4":
             result = query_ranking_usuarios_continente(
@@ -122,6 +196,7 @@ class DgraphApuestasResource:
             result = query_competencia_semanal_amigo(
                 self.client, usuario, amigo, semana
             )
+            result = self._formatear_competencia_semanal(result)
 
         elif req_num == "7":
             result = query_mejores_jugadores_liga(
@@ -135,14 +210,12 @@ class DgraphApuestasResource:
             entidad_key = self.ENTIDADES_APUESTAS_POPULARES.get(entidad.title())
             if entidad_key is None:
                 raise falcon.HTTPBadRequest(
-                    description="entidad debe ser Jugador, Equipo o Torneo."
+                    description="entidad debe ser Jugador o Equipo."
                 )
 
-            result = query_apuestas_populares_amigo(self.client, usuario, amigo)
-            data = result.get("data", {})
-            for key in self.ENTIDADES_APUESTAS_POPULARES.values():
-                if key != entidad_key:
-                    data.pop(key, None)
+            result = query_apuestas_populares_amigo(
+                self.client, usuario, amigo, entidad
+            )
 
         else:
             raise falcon.HTTPNotFound(

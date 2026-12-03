@@ -28,7 +28,15 @@ INDEXES = [
         "Partidos",
         [("visitante.equipo_id", 1), ("temporada", 1), ("fecha_partido", -1)],
     ),
-    ("Tabla_posiciones", [("torneo_id", 1), ("temporada", 1), ("puntos", -1)]),
+    (
+        "Tabla_posiciones",
+        [
+            ("torneo_id", 1),
+            ("temporada", 1),
+            ("puntos", -1),
+            ("diferencia_goles", -1),
+        ],
+    ),
 ]
 
 
@@ -112,8 +120,12 @@ def main():
         )
         bet = sample(
             database.Apuestas,
-            {"usuario_id": {"$exists": True}},
-            {"usuario_id": 1},
+            {
+                "usuario_id": {"$exists": True},
+                "estado": {"$exists": True},
+                "torneo": {"$exists": True},
+            },
+            {"usuario_id": 1, "estado": 1, "torneo": 1},
         )
         template = sample(
             database.Plantillas,
@@ -168,7 +180,11 @@ def main():
             (
                 "Req. 2: apuestas del usuario por estado y torneo",
                 "Apuestas",
-                {"usuario_id": bet["usuario_id"]},
+                {
+                    "usuario_id": bet["usuario_id"],
+                    "estado": bet["estado"],
+                    "torneo": bet["torneo"],
+                },
                 None,
                 INDEXES[2][1],
             ),

@@ -47,7 +47,8 @@ def setup_mongo_indexes(db):
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("competicion", 1)])
     db.Estadisticas_jugador_partido.create_index([("jugador_id", 1), ("temporada", 1), ("fecha_partido", 1)])
 
-    # Req 2 (find con sort y pipeline por prefijo usuario_id)
+    # Req 2 (resumen por estado/torneo e historial ordenado por fecha)
+    db.Apuestas.create_index([("usuario_id", 1), ("estado", 1), ("torneo", 1)])
     db.Apuestas.create_index([("usuario_id", 1), ("fecha", -1)])
 
     # Req 4
